@@ -3,7 +3,8 @@ const CONFIG = {
   MIN_TOTAL: 50,          // الحد الأدنى لكل فاتورة
   GIFT_VALUE: 40,         // قيمة الهدية بالريال
   SUPABASE_URL: 'https://slgingliwqtomxyxzose.supabase.co',      // اتركه فارغاً للحفظ المحلي على الجهاز فقط
-  SUPABASE_KEY: 'sb_publishable_gra4IEszypj8NfZ0bpRzkA_J1cuIf4i'       // مفتاح anon / publishable العام فقط
+  SUPABASE_KEY: 'sb_publishable_gra4IEszypj8NfZ0bpRzkA_J1cuIf4i',       // مفتاح anon / publishable العام فقط
+  AI_OCR_FN: 'read-receipt' // اسم دالة Edge Function في Supabase لقراءة الفواتير بالذكاء الاصطناعي
 };
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 أيام (الحد الأقصى لكوكيز Safari ITP)
@@ -81,9 +82,9 @@ const RemoteDB = {
     if (status !== 'OK') throw Error(status || 'ERR');
   }
 };
-const DB = CONFIG.MOCK || !CONFIG.SUPABASE_URL ? LocalDB : RemoteDB; // التجربة لا تكتب في القاعدة الحقيقية
+const DB = CONFIG.MOCK || !CONFIG.SUPABASE_URL ? LocalDB : RemoteDB;
 
-/* ---------- قراءة الفاتورة (OCR) ---------- */
+/* ---------- قراءة الفاتورة (OCR + AI Edge Function) ---------- */
 function parseReceipt(raw) {
   const s = raw.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[\u200e\u200f]/g, '');
   const pad = n => String(n).padStart(2, '0');
@@ -99,7 +100,7 @@ function parseReceipt(raw) {
   }
   const order = s.match(/(?:رقم\s*الطلب|طلب\s*رقم|order\s*(?:no|number)?)\s*[.#:]*\s*(\d{1,5})/i)?.[1];
   const line = s.split('\n').filter(l => /(الإجمالي|الاجمالي|المجموع|total)/i.test(l) && !/(قبل|الفرعي|sub|الضريبة\s*:)/i.test(l)).pop();
-  const total = line?.match(/\d+(\.\d{1,2})?/g)?.pop();
+  const total = line?.match(/\d+(?:\.\d{1,2})?/g)?.pop();
   if (!date || !time || !order || !total) throw Error('UNREADABLE');
   return { date, time, order: String(+order), total: +total };
 }
@@ -109,9 +110,41 @@ function mockReceipt(total = 45) {
   return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}`, order: String(Math.floor(Math.random() * 9000) + 1), total };
 }
 
+async function imageToDataUrl(image, maxSide = 1280) {
+  const c = document.createElement('canvas');
+  let w, h;
+  if (image instanceof HTMLCanvasElement) {
+    w = image.width; h = image.height;
+  } else {
+    const bmp = await createImageBitmap(image);
+    w = bmp.width; h = bmp.height;
+    const k = Math.min(1, maxSide / Math.max(w, h));
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    return c.toDataURL('image/jpeg', 0.82);
+  }
+  const k = Math.min(1, maxSide / Math.max(w, h));
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+
 const OCR = {
   async read(image) {
     if (CONFIG.MOCK) return mockReceipt();
+    if (CONFIG.SUPABASE_URL && CONFIG.AI_OCR_FN) {
+      const dataUrl = await imageToDataUrl(image);
+      const res = await fetch(`${CONFIG.SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/${CONFIG.AI_OCR_FN}`, {
+        method: 'POST',
+        headers: { apikey: CONFIG.SUPABASE_KEY, Authorization: `Bearer ${CONFIG.SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: dataUrl })
+      });
+      if (res.ok) {
+        const r = await res.json();
+        if (r?.date && r?.time && r?.order && r?.total != null) return r;
+      }
+    }
     if (!window.Tesseract) await new Promise((ok, no) => {
       const s = document.createElement('script');
       s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
