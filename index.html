@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>بطاقة الولاء</title>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><button id="lang" class="ghost">EN</button></header>
+<main>
+  <h1 data-t="title"></h1>
+  <section class="ticket">
+    <div id="slots"></div>
+    <p id="count"></p>
+    <p id="gift"></p>
+  </section>
+  <p id="msg" role="status"></p>
+  <p class="note" data-t="expiryNote"></p>
+  <button id="scan" class="big" data-t="scan"></button>
+  <input type="file" id="file" accept="image/*" hidden>
+  <section id="mock">
+    <p data-t="mockTitle"></p>
+    <label><span data-t="min"></span> <input id="min" type="number" min="0"></label>
+    <div><button data-m="ok" data-t="mOk"></button><button data-m="low" data-t="mLow"></button><button data-m="dup" data-t="mDup"></button></div>
+  </section>
+</main>
+
+<div id="camera" class="overlay" hidden>
+  <video id="video" autoplay playsinline muted></video>
+  <div id="frame">
+    <span style="top:20%" data-t="gNo"></span>
+    <span style="top:32%" data-t="gDate"></span>
+    <span style="top:80%" data-t="gTotal"></span>
+  </div>
+  <div class="bar">
+    <button id="gallery" class="ghost" data-t="gallery"></button>
+    <button id="shot" aria-label="capture"></button>
+    <button id="close" class="ghost" data-t="close"></button>
+  </div>
+</div>
+
+<div id="reward" class="overlay" hidden>
+  <h2 data-t="rTitle"></h2><p data-t="rNote"></p>
+  <p id="value"></p>
+  <strong id="code" dir="ltr"></strong><p id="clock" dir="ltr"></p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+  <p id="pinMsg" role="alert"></p>
+  <button id="redeem" class="big" data-t="redeem"></button>
+  <button id="later" class="ghost" data-t="close"></button>
+</div>
+<script src="services.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
